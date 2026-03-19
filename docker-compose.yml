@@ -1,0 +1,128 @@
+services:
+
+  # --------------------
+  # ZOOKEEPER (for Kafka)
+  # --------------------
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.4.0
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    # internal service, no host port mapping needed
+    ports:
+      - "2181:2181"
+
+  # --------------------
+  # KAFKA
+  # --------------------
+  kafka:
+    image: confluentinc/cp-kafka:7.4.0
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+    depends_on:
+      - zookeeper
+    # internal-only communication, no host port mapping needed
+    # remove or comment out the ports line if you don't need external access
+    # ports:
+    #   - "9092:9092"
+
+  # --------------------
+  # POSTGRES
+  # --------------------
+  postgres:
+    image: postgres:15
+    container_name: postgres
+    environment:
+      POSTGRES_USER: postgresql
+      POSTGRES_PASSWORD: postgresql
+      POSTGRES_DB: ordersdb
+    ports:
+      - "5432:5432"   # host port for PGAdmin or testing
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  # --------------------
+  # REDIS
+  # --------------------
+  redis:
+    image: redis:7
+    container_name: redis
+    ports:
+      - "6379:6379"   # host port if you want to check via CLI
+    volumes:
+      - redis_data:/data
+
+  # --------------------
+  # ORDERSERVICE
+  # --------------------
+  orderservice:
+    build: ./orderservice
+    image: orderservice:latest
+    container_name: orderservice
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ordersdb
+      SPRING_DATASOURCE_USERNAME: postgresql
+      SPRING_DATASOURCE_PASSWORD: postgresql
+      SPRING_REDIS_HOST: redis
+      SPRING_REDIS_PORT: 6379
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SPRING_PROFILES_ACTIVE: docker
+    depends_on:
+      - kafka
+      - postgres
+      - redis
+
+  # --------------------
+  # NOTIFICATIONSERVICE
+  # --------------------
+  notificationservice:
+    build: ./notificationservice
+    image: notificationservice:latest
+    container_name: notificationservice
+    ports:
+      - "8081:8081"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ordersdb
+      SPRING_DATASOURCE_USERNAME: postgresql
+      SPRING_DATASOURCE_PASSWORD: postgresql
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on:
+      - kafka
+      - postgres
+
+  # --------------------
+  # INVENTORYSERVICE
+  # --------------------
+  inventoryservice:
+    build: ./inventoryservice
+    image: inventoryservice:latest
+    container_name: inventoryservice
+    ports:
+      - "8082:8082"
+    environment:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on:
+      - kafka
+
+  # --------------------
+  # EMAILSERVICE
+  # --------------------
+  emailservice:
+    build: ./emailservice
+    image: emailservice:latest
+    container_name: emailservice
+    ports:
+      - "8083:8083"
+    environment:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on:
+      - kafka
+
+volumes:
+  postgres_data:
+  redis_data:
